@@ -86,11 +86,17 @@ public interface PlatformHooks {
 
     /**
      * Platform-native MC helpers exposed to Python as the global {@code McApi}
-     * object. Returns {@code null} when the platform has no implementation yet;
-     * scripts can then fall back to {@code McReflect}.
+     * object.
+     *
+     * <p>The default implementation is the platform-neutral reflective
+     * {@link net.luojiayuan.jython.mod.mapping.McApi}, which works on any
+     * platform exposing {@code net.minecraft.*} classes (Fabric, NeoForge).
+     * Platforms without Minecraft classes (Paper) override this to return
+     * {@code null}; scripts then fall back to {@code McReflect} / the Bukkit
+     * API.</p>
      */
     default Object createMcApi() {
-        return null;
+        return new net.luojiayuan.jython.mod.mapping.McApi();
     }
 
     final class Holder {

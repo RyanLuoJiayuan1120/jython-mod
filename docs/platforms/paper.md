@@ -16,6 +16,10 @@ Paper（Bukkit）是**仅服务端**的插件平台。与 Fabric / NeoForge 相�
 - 加载时机：`onEnable()` 时依次执行 `main`（公共环境）→ `server`（服务端环境）
 - 插件元数据见 `paper-plugin.yml`（`api-version: '1.21'`）。
 
+## 内置 MC API
+
+**不提供 `McApi`**：Paper 插件看不到 `net.minecraft.*` 类，`PaperPlatformHooks.createMcApi()` 返回 `null`，运行时不注入 `McApi` 全局。脚本改用 `org.bukkit.*` 原生 API；`McReflect`（含对象代理）仍可用于反射 Bukkit 对象（官方名直通，无需映射）。
+
 ## 类名与映射
 
 Paper 使用官方（Mojang）类名，且 Bukkit API 无需映射。`usesOfficialMappings()` 返回 `true`，类名直通。

@@ -77,6 +77,36 @@ public class GpRunner extends RunnerMain {
         }
     }
 
+    /**
+     * Loads a Python module from a classpath resource and registers it in
+     * {@code sys.modules}, so scripts (and the import hooks) can
+     * {@code import} it. Used for the bundled runtime helpers such as
+     * {@code mc_proxy}.
+     */
+    public void loadModule(String name, InputStream source) {
+        if (source == null) {
+            logger.warn("Python module resource not found: {}", name);
+            return;
+        }
+        try {
+            String code = new String(source.readAllBytes(), StandardCharsets.UTF_8);
+            String safeName = name.replace("\\", "\\\\").replace("'", "\\'");
+            Value module = context.eval("python", "import types; types.ModuleType('" + safeName + "')");
+            // Convert the Java string into a real Python str so exec() accepts it.
+            Value toStr = context.eval("python", "str");
+            Value pyCode = toStr.execute(code);
+            Value exec = context.eval("python", "exec");
+            exec.execute(pyCode, module.getMember("__dict__"));
+            // Register through the Python dict (Value.putMember cannot write
+            // script-dict keys such as sys.modules entries).
+            pythonBindings.putMember("__jython_loaded_module", module);
+            context.eval("python",
+                    "import sys; sys.modules['" + safeName + "'] = __jython_loaded_module");
+        } catch (Exception e) {
+            logger.error("Error loading Python module {}: {}", name, e.toString());
+        }
+    }
+
     public void exec(String code) {
         context.eval("python", code);
     }

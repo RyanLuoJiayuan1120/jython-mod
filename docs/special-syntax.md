@@ -90,6 +90,37 @@ McReflect.call(className, methodName, instance, *args)
 
 > 找不到方法 / 构造函数时，检查参数数量与类型、嵌套类名写法（`$`），并确认日志中的类映射结果。
 
+## 对象代理（直接调用 MC 方法）
+
+从 `McReflect.call` / `McReflect.invoke` / `McApi.*` 返回的 Minecraft 对象会自动包装成 `McObjectProxy`，因此可以直接写 Java 风格调用，无需手动处理 intermediary 名称：
+
+```python
+from net.luojiayuan.jython.mod.mapping import McReflect
+
+ident = McReflect.call("net.minecraft.resources.Identifier",
+                       "fromNamespaceAndPath", None, "mymod", "thing")
+
+print(ident.getNamespace())   # mymod
+print(ident.toString())       # mymod:thing（java.lang.Object 方法）
+print(ident.typeName())       # 运行时类名
+```
+
+链式调用：
+
+```python
+inventory = player.getInventory()      # 代理自动映射 getInventory
+size = inventory.getContainerSize()
+```
+
+- **字段**：`obj.field` 读、`obj.field = value` 写；方法优先于同名字段；`_` 前缀留给代理自身。
+- **显式包装**：宿主直接拿到的对象用 `McReflect.wrap(obj)`。
+- **取回原始对象**：`proxy.unwrap()`。
+- **类型判断**：`McReflect.isInstance(obj, "net.minecraft.server.level.ServerPlayer")`（`isinstance` 不适用）。
+- **不包装**：`String`、数字、枚举、集合本体（集合元素不递归，需要时逐个 `wrap()`）。
+- **性能**：热循环建议 `unwrap()` 后直接宿主调用。
+
+> 平台：Fabric / NeoForge 完整可用；Paper 端没有 `McApi`，但 `McReflect` 与代理对 `org.bukkit.*` 有效（直通）。
+
 ## 静态成员访问
 
 ```python

@@ -13,6 +13,7 @@
 - 🐍 **GraalPy 引擎**：运行 Python 3 脚本
 - 🎮 **多平台**：Fabric、NeoForge、Paper（各平台差异见文档）
 - ⚙️ **字节码转换器**：通过 `BytecodeHelper` 在 Mixin 之后注册自定义类转换逻辑（Fabric / NeoForge；Paper 不支持）
+- 🧷 **对象代理**：`player.getInventory()` 这类 Java 风格调用在 Fabric 生产环境（intermediary）下自动映射，`McApi` / `McReflect` 三端可用（Paper 无 `McApi`）
 - 🧩 **模块化**：Python 模块以 ZIP 形式放入 `jymods/`，即插即用
 
 ## 系统要求

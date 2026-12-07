@@ -3,11 +3,33 @@ package net.luojiayuan.jython.mod.mapping;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.luojiayuan.jython.mod.platform.PlatformHooks;
 
 public class McReflect {
+
+    /**
+     * Level-1 caches: class lookup, hierarchy walk and runtime -> named class
+     * mapping. These never change for the lifetime of the game, so they are
+     * filled once and reused.
+     */
+    private static final Map<String, Class<?>> CLASS_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, List<Class<?>>> HIERARCHY_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, String> NAMED_CLASS_CACHE = new ConcurrentHashMap<>();
+
+    /**
+     * Level-2 caches: resolved members keyed by runtime class + named member +
+     * normalized argument signature (+ mapping mode). Polyglot arguments are
+     * normalized to a placeholder so equivalent script calls share an entry.
+     */
+    private static final Map<String, Method> METHOD_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, Field> FIELD_CACHE = new ConcurrentHashMap<>();
 
     /**
      * Returns the runtime class name for a given Yarn class name.
@@ -82,7 +104,256 @@ public class McReflect {
      * Returns the Java Class object for a given Yarn class name.
      */
     public static Class<?> getClass(String yarnClass) throws Exception {
-        return Class.forName(getClassName(yarnClass));
+        String className = getClassName(yarnClass);
+        return classForName(className);
+    }
+
+    private static Class<?> classForName(String runtimeClassName) throws ClassNotFoundException {
+        Class<?> cached = CLASS_CACHE.get(runtimeClassName);
+        if (cached != null) {
+            return cached;
+        }
+        Class<?> cls = Class.forName(runtimeClassName);
+        CLASS_CACHE.putIfAbsent(runtimeClassName, cls);
+        return cls;
+    }
+
+    /**
+     * Runtime class name of a live object (used by the Python object proxy to
+     * decide whether the object needs wrapping).
+     */
+    public static String runtimeClassName(Object target) {
+        return target == null ? "" : target.getClass().getName();
+    }
+
+    /**
+     * Whether {@code target} is an instance of the given named class.
+     * Returns {@code false} when the class cannot be resolved (e.g. a
+     * Minecraft class name on Paper).
+     */
+    public static boolean isInstance(Object target, String yarnClass) {
+        if (target == null) {
+            return false;
+        }
+        try {
+            return getClass(yarnClass).isInstance(target);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether an object declares (or inherits) a method with the given named
+     * name, regardless of parameter types. Used by the proxy to decide between
+     * "method" and "field" semantics on attribute access.
+     */
+    public static boolean hasMethod(Object target, String yarnMethod) {
+        if (target == null) {
+            return false;
+        }
+        boolean direct = usesDirectNames();
+        for (Class<?> clazz : hierarchyOf(target.getClass())) {
+            String yarnClass = direct ? clazz.getName() : namedClassNameOrSelf(clazz);
+            if (yarnClass == null) {
+                continue;
+            }
+            for (Method m : clazz.getMethods()) {
+                String named = direct ? m.getName() : namedMethodOf(clazz, m.getName());
+                if (named == null) {
+                    continue;
+                }
+                if (yarnMethod.equals(named)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether an object declares (or inherits) a field with the given named
+     * name. Used by the proxy for attribute access.
+     */
+    public static boolean hasField(Object target, String yarnField) {
+        return resolveField(target == null ? null : target.getClass(), yarnField) != null;
+    }
+
+    /**
+     * Reads an instance field by its named name (walks the superclass chain).
+     */
+    public static Object getField(Object target, String yarnField) {
+        Field field = resolveField(target == null ? null : target.getClass(), yarnField);
+        if (field == null) {
+            throw new RuntimeException("Field not found: " + yarnField);
+        }
+        try {
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (IllegalAccessException e) {
+            throw new RuntimeException("Failed to read field: " + yarnField, e);
+        }
+    }
+
+    /**
+     * Writes an instance field by its named name (walks the superclass chain).
+     */
+    public static void setField(Object target, String yarnField, Object value) {
+        Field field = resolveField(target == null ? null : target.getClass(), yarnField);
+        if (field == null) {
+            throw new RuntimeException("Field not found: " + yarnField);
+        }
+        try {
+            field.setAccessible(true);
+            field.set(target, narrowArg(value, field.getType()));
+        } catch (IllegalAccessException e) {
+            throw new RuntimeException("Failed to write field: " + yarnField, e);
+        }
+    }
+
+    private static Field resolveField(Class<?> runtimeClass, String yarnField) {
+        if (runtimeClass == null) {
+            return null;
+        }
+        boolean direct = usesDirectNames();
+        String key = runtimeClass.getName() + "#" + yarnField + "#" + (direct ? "d" : "m");
+        Field cached = FIELD_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        for (Class<?> clazz : hierarchyOf(runtimeClass)) {
+            String yarnClass = direct ? clazz.getName() : namedClassNameOrSelf(clazz);
+            if (yarnClass == null) {
+                continue;
+            }
+            String runtimeField;
+            if (direct) {
+                runtimeField = yarnField;
+            } else {
+                runtimeField = MappingBridge.getObfField(yarnClass, yarnField);
+                if (runtimeField == null) {
+                    // Unmapped class (JDK / library): field names are identical.
+                    runtimeField = MappingBridge.hasClass(clazz.getName()) ? null : yarnField;
+                }
+            }
+            if (runtimeField == null) {
+                continue;
+            }
+            try {
+                Field field = clazz.getDeclaredField(runtimeField);
+                FIELD_CACHE.putIfAbsent(key, field);
+                return field;
+            } catch (NoSuchFieldException ignored) {
+                // keep walking the hierarchy
+            }
+        }
+        return null;
+    }
+
+    private static List<Class<?>> hierarchyOf(Class<?> runtimeClass) {
+        return HIERARCHY_CACHE.computeIfAbsent(runtimeClass, clazz -> {
+            Set<Class<?>> out = new LinkedHashSet<>();
+            collectHierarchy(clazz, out);
+            return Collections.unmodifiableList(new ArrayList<>(out));
+        });
+    }
+
+    private static String namedClassName(String runtimeClassName) {
+        String cached = NAMED_CLASS_CACHE.get(runtimeClassName);
+        if (cached != null) {
+            return cached;
+        }
+        String named = MappingBridge.getNamedClass(runtimeClassName);
+        if (named != null) {
+            NAMED_CLASS_CACHE.putIfAbsent(runtimeClassName, named);
+        }
+        return named;
+    }
+
+    /**
+     * Named class name for hierarchy walking. Mapped Minecraft classes use the
+     * mapping bridge; unmapped classes (JDK / libraries) keep their own name
+     * because member names are identical in every namespace. Returns
+     * {@code null} for a Minecraft class that is missing from the mapping.
+     */
+    private static String namedClassNameOrSelf(Class<?> clazz) {
+        String named = namedClassName(clazz.getName());
+        if (named != null) {
+            return named;
+        }
+        return MappingBridge.hasClass(clazz.getName()) ? null : clazz.getName();
+    }
+
+    /**
+     * Named method name for a runtime method on the given class. Unmapped
+     * Minecraft methods return {@code null} (skipped); methods inherited from
+     * unmapped JDK / library classes keep their name.
+     */
+    private static String namedMethodOf(Class<?> clazz, String runtimeMethod) {
+        String named = MappingBridge.getNamedMethod(clazz.getName(), runtimeMethod);
+        if (named != null) {
+            return named;
+        }
+        return MappingBridge.hasClass(clazz.getName()) ? null : runtimeMethod;
+    }
+
+    private static String argSignature(Object[] args) {
+        if (args == null || args.length == 0) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Object arg : args) {
+            sb.append('|');
+            if (arg == null) {
+                sb.append("null");
+                continue;
+            }
+            String name = arg.getClass().getName();
+            if (name.contains("polyglot") || name.contains("truffle")) {
+                sb.append("poly");
+            } else {
+                sb.append(name);
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Resolves a method by named name and argument types, walking the
+     * superclass/interface hierarchy. Results are cached by runtime class,
+     * named name and normalized argument signature.
+     */
+    private static Method resolveMethod(Class<?> runtimeClass, String yarnMethod, Object[] args) {
+        boolean direct = usesDirectNames();
+        String key = runtimeClass.getName() + "#" + yarnMethod + "#" + argSignature(args)
+                + "#" + (direct ? "d" : "m");
+        Method cached = METHOD_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        for (Class<?> clazz : hierarchyOf(runtimeClass)) {
+            String yarnClass = direct ? clazz.getName() : namedClassNameOrSelf(clazz);
+            if (yarnClass == null) {
+                continue;
+            }
+            Method matched = null;
+            for (Method m : clazz.getMethods()) {
+                String named = direct ? m.getName() : namedMethodOf(clazz, m.getName());
+                if (named == null || !yarnMethod.equals(named)) {
+                    continue;
+                }
+                if (!isArgsMatch(m.getParameterTypes(), args)) {
+                    continue;
+                }
+                if (matched == null || isMoreSpecific(m.getParameterTypes(), matched.getParameterTypes())) {
+                    matched = m;
+                }
+            }
+            if (matched != null) {
+                METHOD_CACHE.putIfAbsent(key, matched);
+                return matched;
+            }
+        }
+        return null;
     }
 
     public static Object call(
@@ -105,7 +376,7 @@ public class McReflect {
         if (className == null) {
             throw new RuntimeException("找不到映射: " + yarnClass);
         }
-        Class<?> clazz = Class.forName(className);
+        Class<?> clazz = classForName(className);
 
         // Handle constructors
         if ("<init>".equals(yarnMethod)) {
@@ -156,7 +427,7 @@ public class McReflect {
         for (Method m : clazz.getMethods()) {
             String methodName = m.getName();
             if (!directNames) {
-                String named = MappingBridge.getNamedMethod(className, methodName);
+                String named = namedMethodOf(clazz, methodName);
                 if (named == null || !named.equals(yarnMethod)) {
                     continue;
                 }
@@ -215,7 +486,8 @@ public class McReflect {
      * Mapping-aware invocation without requiring the caller to know the
      * declaring class. It walks the target's superclasses and interfaces,
      * reverse-maps each runtime method name to its Yarn name, and invokes the
-     * first matching overload.
+     * first matching overload. When no method matches and no arguments were
+     * given, an instance field with the same name is read instead.
      *
      * <p>This is the missing piece that lets Python write
      * {@code McReflect.invoke(player, "getInventory")} instead of having to
@@ -226,32 +498,8 @@ public class McReflect {
         if (target == null) {
             throw new IllegalArgumentException("target is null");
         }
-        boolean direct = usesDirectNames();
-        Set<Class<?>> hierarchy = new LinkedHashSet<>();
-        collectHierarchy(target.getClass(), hierarchy);
-
-        for (Class<?> clazz : hierarchy) {
-            String yarnClass = direct ? clazz.getName() : MappingBridge.getNamedClass(clazz.getName());
-            if (yarnClass == null) {
-                continue;
-            }
-            Method matched = null;
-            for (Method m : clazz.getMethods()) {
-                String named = direct ? m.getName()
-                        : MappingBridge.getNamedMethod(clazz.getName(), m.getName());
-                if (!yarnMethod.equals(named)) {
-                    continue;
-                }
-                if (!isArgsMatch(m.getParameterTypes(), args)) {
-                    continue;
-                }
-                if (matched == null || isMoreSpecific(m.getParameterTypes(), matched.getParameterTypes())) {
-                    matched = m;
-                }
-            }
-            if (matched == null) {
-                continue;
-            }
+        Method matched = resolveMethod(target.getClass(), yarnMethod, args);
+        if (matched != null) {
             matched.setAccessible(true);
             Class<?>[] paramTypes = matched.getParameterTypes();
             Object[] unpackedArgs = new Object[args.length];
@@ -261,7 +509,16 @@ public class McReflect {
             try {
                 return matched.invoke(target, unpackedArgs);
             } catch (Exception e) {
-                throw new RuntimeException("invoke failed: " + yarnClass + "." + yarnMethod, e);
+                throw new RuntimeException("invoke failed: " + target.getClass().getName()
+                        + "." + yarnMethod, e);
+            }
+        }
+        // Field fallback: obj.field is equivalent to McReflect.invoke(obj, "field").
+        if (args == null || args.length == 0) {
+            Field field = resolveField(target.getClass(), yarnMethod);
+            if (field != null) {
+                field.setAccessible(true);
+                return field.get(target);
             }
         }
         throw new RuntimeException("Method not found: " + yarnMethod + " on " + target.getClass().getName());

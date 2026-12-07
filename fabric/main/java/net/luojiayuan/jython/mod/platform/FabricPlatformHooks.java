@@ -13,7 +13,6 @@ import net.fabricmc.fabric.impl.resource.ResourceLoaderImpl;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.luojiayuan.jython.mod.builder.GeneratedPack;
-import net.luojiayuan.jython.mod.mc.FabricMcApi;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -92,11 +91,6 @@ public final class FabricPlatformHooks implements PlatformHooks {
             REGISTERED_PACK_IDS.remove(registrationKey);
             LOGGER.error("Failed to register built-in pack '{}': {}", id, t.toString(), t);
         }
-    }
-
-    @Override
-    public Object createMcApi() {
-        return new FabricMcApi();
     }
 
     @Override

@@ -19,6 +19,10 @@ NeoForge 使用 **官方（Mojang）映射**，类名与 Yarn 名在 1.21.11 一
 - Cloth Config，配置文件 `config/jython-mod.json`，支持游戏内 GUI。
 - 依赖声明：`META-INF/neoforge.mods.toml` 要求 `cloth_config >= 21.11.152`。
 
+## 内置 MC API
+
+支持。`McApi` 全局走默认反射实现（`mapping/McApi`），NeoForge 运行时为官方名，代理直接匹配；详见 [内置 MC API](../usage/mc.md)。
+
 ## 字节码转换
 
 支持，通过 coremod 机制：`NeoForgeBytecodeProcessor` 实现了 `ClassProcessor` SPI（`META-INF/services/net.neoforged.neoforgespi.transformation.ClassProcessor`），在 Mixin 与 COMPUTING_FRAMES 之后处理类字节码。Python 侧仍用 `BytecodeHelper.registerTransformer()`（见 [libs.md](../usage/libs.md)）。

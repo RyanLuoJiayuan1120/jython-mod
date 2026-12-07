@@ -118,6 +118,11 @@ public class Loader {
                 RunnerMain runner = new GpRunner(env_type, Mod, ModRuntime.LOGGER, gameDir, pythonPackagesPath);
                 ACTIVE_RUNNERS.add(runner);
 
+                // Load the Python-side object proxy before the import hooks so
+                // scripts (and zipimporter) can resolve "McReflect" through it.
+                InputStream proxyModule = getClass().getResourceAsStream("/assets/jython-mod/jython/mc_proxy.py");
+                ((GpRunner) runner).loadModule("mc_proxy", proxyModule);
+
                 InputStream pythonScript = getClass().getResourceAsStream("/assets/jython-mod/jython/zipimporter.py");
                 runner.runScript(pythonScript);
                 runner.exec("importer = ModImporter(ENV_TYPE, Script) \n"+

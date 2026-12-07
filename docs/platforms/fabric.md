@@ -25,6 +25,10 @@ Fabric 是模组的主要目标平台，支持完整的客户端 + 服务端环�
 - Cloth Config，配置文件 `config/jython-mod.json`，支持游戏内 GUI。
 - 依赖声明：`fabric.mod.json` 的 `depends` 要求 `cloth-config >= 21.11.153`。
 
+## 内置 MC API
+
+支持。`McApi` 全局由 `PlatformHooks` 默认实现（`mapping/McApi`，经 `McReflect` 反射），返回值自动包装为 `McObjectProxy`。生产环境类名为 intermediary，代理自动映射；详见 [内置 MC API](../usage/mc.md)。
+
 ## 字节码转换
 
 支持。`BytecodeHelper.registerTransformer()` 注册的转换器在 Mixin 转换完成后执行（见 [libs.md](../usage/libs.md) 的 BytecodeHelper 小节）。

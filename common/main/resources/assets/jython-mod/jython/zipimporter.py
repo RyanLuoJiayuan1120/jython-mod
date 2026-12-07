@@ -5,6 +5,11 @@ import sys
 import types
 import zipimport
 
+try:
+    import mc_proxy
+except ImportError:
+    mc_proxy = None
+
 class McReflectPackage(types.ModuleType):
     """Proxy package that maps Minecraft class names via McReflect"""
     def __str__(self):
@@ -171,6 +176,11 @@ try:
             full_name = self.__name__ + '.' + name
             if self.__name__.endswith('.' + name):
                 full_name = self.__name__
+            # Scripts importing McReflect get the Python shim (auto-wraps
+            # MC objects returned by call/invoke). Falls back to the raw Java
+            # class when mc_proxy is unavailable.
+            if full_name == 'net.luojiayuan.jython.mod.mapping.McReflect' and mc_proxy is not None:
+                return mc_proxy.McReflectShim
             try:
                 if any(full_name.startswith(p) for p in ('net.minecraft.', 'com.mojang.', 'net.fabricmc.')):
                     return JavaClassRef(full_name)
@@ -588,3 +598,14 @@ def _install_jython_api():
 
 
 _install_jython_api()
+
+
+# ---------------------------------------------------------------------------
+# B+: wrap the platform-injected McApi so its return values are auto-proxied.
+# Runs before any mod is loaded (Loader loads mc_proxy, then this file).
+# ---------------------------------------------------------------------------
+if mc_proxy is not None:
+    try:
+        mc_proxy._rebind_globals(globals())
+    except BaseException:
+        pass

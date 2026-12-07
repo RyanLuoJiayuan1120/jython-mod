@@ -59,6 +59,13 @@ public final class PaperPlatformHooks implements PlatformHooks {
     }
 
     @Override
+    public Object createMcApi() {
+        // Paper plugins cannot see net.minecraft.* classes, so the reflective
+        // McApi is unavailable; scripts use org.bukkit.* directly instead.
+        return null;
+    }
+
+    @Override
     public InputStream findModResource(String modId, String path) {
         InputStream in = plugin.getClass().getClassLoader().getResourceAsStream(path);
         if (in != null) {

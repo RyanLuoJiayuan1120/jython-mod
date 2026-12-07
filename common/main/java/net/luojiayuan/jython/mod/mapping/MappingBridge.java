@@ -123,6 +123,11 @@ public class MappingBridge {
         return CLASS_MAP.get(yarnClass);
     }
 
+    /** Whether the runtime class is a known Minecraft-side class. */
+    public static boolean hasClass(String runtimeClass) {
+        return runtimeClass != null && CLASS_MAP_REVERSE.containsKey(runtimeClass);
+    }
+
     /** runtime (intermediary/official) class name -> Yarn class name. */
     public static String getNamedClass(String runtimeClass) {
         return CLASS_MAP_REVERSE.get(runtimeClass);
