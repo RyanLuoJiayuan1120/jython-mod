@@ -94,6 +94,35 @@ public final class FabricPlatformHooks implements PlatformHooks {
     }
 
     @Override
+    public int resourcePackFormatMajor() {
+        return net.minecraft.SharedConstants.getCurrentVersion()
+                .packVersion(net.minecraft.server.packs.PackType.CLIENT_RESOURCES).major();
+    }
+
+    @Override
+    public int resourcePackFormatMinor() {
+        return net.minecraft.SharedConstants.getCurrentVersion()
+                .packVersion(net.minecraft.server.packs.PackType.CLIENT_RESOURCES).minor();
+    }
+
+    @Override
+    public int dataPackFormatMajor() {
+        return net.minecraft.SharedConstants.getCurrentVersion()
+                .packVersion(net.minecraft.server.packs.PackType.SERVER_DATA).major();
+    }
+
+    @Override
+    public int dataPackFormatMinor() {
+        return net.minecraft.SharedConstants.getCurrentVersion()
+                .packVersion(net.minecraft.server.packs.PackType.SERVER_DATA).minor();
+    }
+
+    @Override
+    public boolean isModLoaded(String modId) {
+        return FabricLoader.getInstance().isModLoaded(modId);
+    }
+
+    @Override
     public String getModId() {
         return "jython-mod";
     }

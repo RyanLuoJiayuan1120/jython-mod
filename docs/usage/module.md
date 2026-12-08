@@ -10,7 +10,7 @@ your_mod.zip
 ├── main.py              # 公共环境入口（必需）
 ├── client.py            # 客户端入口（可选）
 ├── server.py            # 服务端入口（可选）
-└── Lib/                 # 内置第三方纯 Python 包（可选）
+└── Lib/                 # 内置第三方纯 Python 包（可选，加载后按模块隔离）
     ├── requests/
     └── termcolor.py
 ```
@@ -58,9 +58,9 @@ def main():
 
 > 注意：`LOGGER` 等方法调用支持 SLF4J 风格占位符 `{}`，也支持 Python 的 `%` 格式化拼接。
 
-## 模组元信息（config.json）
+## 模组清单（config.json）
 
-可选。用于日志展示模组名称与依赖：
+可选。声明名称、版本、介绍、作者、链接，以及 Java 模组 / Python 包依赖；完整字段见 [模组清单](mod-manifest.md)：
 
 ```json
 {
@@ -70,8 +70,10 @@ def main():
 }
 ```
 
-- `name` / `version`：仅用于日志展示。
-- `dependencies`：已内置在 `Lib/` 中的第三方包名列表，用于日志校验。
+- `name` / `version`：显示名称与版本（日志、生成包 id）。
+- `dependencies`：支持 `{ "java": [...], "python": [...] }`，旧数组写法等价于 Python 包列表。
+
+依赖校验语义见 [模组清单](mod-manifest.md)；Python 包隔离见 [第三方 Python 包](packages.md)。
 
 ## 相关文档
 

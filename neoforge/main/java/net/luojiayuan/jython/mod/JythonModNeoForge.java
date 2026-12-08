@@ -1,5 +1,6 @@
 package net.luojiayuan.jython.mod;
 
+import net.luojiayuan.jython.mod.platform.NeoForgePackFinder;
 import net.luojiayuan.jython.mod.platform.NeoForgePlatformHooks;
 import net.luojiayuan.jython.mod.platform.PlatformHooks;
 import net.neoforged.bus.api.IEventBus;
@@ -35,6 +36,7 @@ public class JythonModNeoForge {
 		// Initialize the engine (mappings, GraalPy env) now; do not run Python
 		// mods yet because NeoForge registries are still mutable at this point
 		// but the main Loader would attempt registration too early.
+		NeoForgePackFinder.register(modBus);
 		modBus.addListener(this::onRegister);
 		modBus.addListener(this::onClientSetup);
 		modBus.addListener(this::onServerSetup);

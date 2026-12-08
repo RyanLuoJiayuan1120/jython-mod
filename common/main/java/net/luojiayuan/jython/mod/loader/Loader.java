@@ -3,12 +3,16 @@ package net.luojiayuan.jython.mod.loader;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.Vector;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-
-import com.google.gson.Gson;
 
 import net.luojiayuan.jython.mod.ModRuntime;
 import net.luojiayuan.jython.mod.platform.PlatformHooks;
@@ -40,21 +44,36 @@ public class Loader {
         }
         ACTIVE_RUNNERS.clear();
     }
+
     private final String gameDir;
     private final String pythonPackagesPath;
+    private final Path modulePackagesRoot;
 
-    private static class ModConfigJson {
-        String name;
-        String version;
-        List<String> dependencies;
+    /** One loadable Python module with its parsed manifest and isolated package dir. */
+    private static final class ModEntry {
+        final File zip;
+        final ModManifest manifest;
+        final String id;
+        final Path packagesDir;
+
+        ModEntry(File zip, ModManifest manifest, String id, Path packagesDir) {
+            this.zip = zip;
+            this.manifest = manifest;
+            this.id = id;
+            this.packagesDir = packagesDir;
+        }
     }
 
     public Loader(String env_type){
         this.gameDir = GameDirHelper.getGameDirPath();
         this.pythonPackagesPath = ModRuntime.CONFIG.pythonPackagesPath.replace("{gamedir}", gameDir);
+        // Per-module package isolation: every module gets its own Lib/ directory
+        // so two modules can pin different versions of the same Python package.
+        this.modulePackagesRoot = Paths.get(gameDir, "jython-mod", "packages")
+                .toAbsolutePath().normalize();
         Scanner();
         ModLoader(env_type);
-        if (PlatformHooks.get().supportsResourcePacks()) {
+        if (PlatformHooks.get().supportsResourcePacks() || PlatformHooks.get().supportsDataPacks()) {
             try {
                 PacksPacker();
             } catch (Exception e) {
@@ -86,36 +105,50 @@ public class Loader {
     private void ModLoader(String env_type){
         ensurePythonPackagesDir();
 
+        List<ModEntry> entries = new ArrayList<>();
+        Set<String> usedIds = new HashSet<>();
         for (File folder : dirs) {
             try {
                 File[] files = folder.listFiles();
                 if (files == null) continue;
                 for (File file : files) {
+                    if (!file.isFile() || !file.getName().toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                        continue;
+                    }
                     try {
-                        mods.add(file.getAbsolutePath());
-                        // 对 zip 模组提前解压内置的第三方包
-                        if (file.isFile() && file.getName().toLowerCase().endsWith(".zip")) {
-                            ModConfigJson cfg = readModConfig(file);
-                            if (cfg != null) {
-                                ModRuntime.LOGGER.info("Mod config: {} v{} dependencies: {}",
-                                        cfg.name != null ? cfg.name : file.getName(),
-                                        cfg.version != null ? cfg.version : "?",
-                                        cfg.dependencies != null ? cfg.dependencies : "[]");
-                            }
-                            installEmbeddedPackages(file);
+                        ModManifest manifest = readManifest(file);
+                        String baseName = stripZipSuffix(file.getName());
+                        String id = uniqueId(manifest.displayName(baseName), usedIds);
+                        Path packagesDir = installEmbeddedPackages(file, id);
+                        logManifest(file, manifest, id);
+
+                        if (!checkJavaDependencies(file, manifest)) {
+                            ModRuntime.LOGGER.error("Skip module \"{}\": missing Java dependencies", file.getName());
+                            continue;
                         }
+                        checkPythonDependencies(file, manifest, packagesDir);
+
+                        mods.add(file.getAbsolutePath());
+                        entries.add(new ModEntry(file, manifest, id, packagesDir));
                     } catch (Exception e){
-                        ModRuntime.LOGGER.error("Failed to list dir \"{}\": {}", folder, e.toString());
+                        ModRuntime.LOGGER.error("Failed to prepare module \"{}\": {}", file, e.toString());
                     }
                 }
             } catch (Exception e) {
                 ModRuntime.LOGGER.error("Failed to get dir list: {}", e.toString());
             }
         }
-        for (String Mod : mods) {
+
+        for (ModEntry entry : entries) {
             try {
-                ModRuntime.LOGGER.info("Running mod \"{}\"", Mod);
-                RunnerMain runner = new GpRunner(env_type, Mod, ModRuntime.LOGGER, gameDir, pythonPackagesPath);
+                ModRuntime.LOGGER.info("Running mod \"{}\"", entry.zip);
+                RunnerMain runner = new GpRunner(
+                        env_type,
+                        entry.zip.getAbsolutePath(),
+                        ModRuntime.LOGGER,
+                        gameDir,
+                        entry.packagesDir == null ? null : entry.packagesDir.toString(),
+                        pythonPackagesPath);
                 ACTIVE_RUNNERS.add(runner);
 
                 // Load the Python-side object proxy before the import hooks so
@@ -129,9 +162,9 @@ public class Loader {
                             "importer.Load()"
                 );
                 // Intentionally not closed: Python callbacks stay live.
-                ModRuntime.LOGGER.info("Successfully ran mod \"{}\"", Mod);
+                ModRuntime.LOGGER.info("Successfully ran mod \"{}\"", entry.zip);
             } catch (Exception e) {
-                ModRuntime.LOGGER.error("Failed to run mod \"{}\": {}", Mod, e.toString(), e);
+                ModRuntime.LOGGER.error("Failed to run mod \"{}\": {}", entry.zip, e.toString(), e);
             }
         }
     }
@@ -147,40 +180,168 @@ public class Loader {
         }
     }
 
-    private void installEmbeddedPackages(File zipFile) {
+    // ------------------------------------------------------------------
+    // Manifest handling
+    // ------------------------------------------------------------------
+
+    private ModManifest readManifest(File zipFile) {
         try (ZipFile zip = new ZipFile(zipFile)) {
-            boolean installed = false;
-            for (ZipEntry entry : zip.stream().toArray(ZipEntry[]::new)) {
-                String name = entry.getName();
-                if (name.startsWith("Lib/") && !entry.isDirectory()) {
-                    String relative = name.substring(4); // 去掉 "Lib/"
-                    Path target = Paths.get(pythonPackagesPath, relative);
-                    Files.createDirectories(target.getParent());
-                    try (InputStream in = zip.getInputStream(entry)) {
-                        Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-                    }
-                    installed = true;
-                }
+            ZipEntry entry = zip.getEntry("config.json");
+            if (entry == null) {
+                return ModManifest.empty();
             }
-            if (installed) {
-                ModRuntime.LOGGER.info("Installed embedded packages from \"{}\" to \"{}\"", zipFile.getName(), pythonPackagesPath);
+            try (InputStream in = zip.getInputStream(entry)) {
+                String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                return ModManifest.parse(json);
             }
         } catch (Exception e) {
-            ModRuntime.LOGGER.error("Failed to install embedded packages from \"{}\": {}", zipFile.getName(), e.toString());
+            ModRuntime.LOGGER.warn("Failed to read manifest from \"{}\": {}", zipFile.getName(), e.toString());
+            return ModManifest.empty();
         }
     }
 
-    private ModConfigJson readModConfig(File zipFile) {
+    private void logManifest(File zipFile, ModManifest manifest, String id) {
+        String name = manifest.displayName(stripZipSuffix(zipFile.getName()));
+        String version = manifest.version == null ? "?" : manifest.version;
+        if (manifest.description != null) {
+            ModRuntime.LOGGER.info("Module \"{}\" v{} — {}", name, version, manifest.description);
+        } else {
+            ModRuntime.LOGGER.info("Module \"{}\" v{} (id: {})", name, version, id);
+        }
+        if (!manifest.authors.isEmpty()) {
+            ModRuntime.LOGGER.info("  authors: {}", String.join(", ", manifest.authors));
+        }
+        if (!manifest.links.isEmpty()) {
+            ModRuntime.LOGGER.info("  links: {}", manifest.links);
+        }
+        ModRuntime.LOGGER.info("  dependencies: java={}, python={}",
+                manifest.javaDependencies, manifest.pythonDependencies);
+    }
+
+    /** @return {@code false} when a required Java mod/plugin is missing (skip the module). */
+    private boolean checkJavaDependencies(File zipFile, ModManifest manifest) {
+        boolean ok = true;
+        for (String dependency : manifest.javaDependencies) {
+            if (!PlatformHooks.get().isModLoaded(dependency)) {
+                ModRuntime.LOGGER.error("Module \"{}\" requires Java dependency \"{}\" which is not installed",
+                        zipFile.getName(), dependency);
+                ok = false;
+            }
+        }
+        return ok;
+    }
+
+    private void checkPythonDependencies(File zipFile, ModManifest manifest, Path packagesDir) {
+        for (String dependency : manifest.pythonDependencies) {
+            if (hasPythonPackage(packagesDir, dependency)) {
+                continue;
+            }
+            Path shared = Paths.get(pythonPackagesPath);
+            if (!dependency.equals(pythonPackagesPath) && hasPythonPackage(shared, dependency)) {
+                continue;
+            }
+            ModRuntime.LOGGER.warn("Module \"{}\" declares Python package \"{}\" but it was not found "
+                            + "in its Lib/ directory or the shared python packages path",
+                    zipFile.getName(), dependency);
+        }
+    }
+
+    private static boolean hasPythonPackage(Path root, String name) {
+        if (root == null || name == null || name.isBlank()) {
+            return false;
+        }
+        // Allow "pkg", "pkg==1.0", "pkg>=1.0", "pkg~=1.0" alike; the version part
+        // is documentation for package managers and is not enforced here.
+        String bare = name.split("[<>=!~\\s]", 2)[0];
+        if (bare.isBlank()) {
+            return false;
+        }
+        return Files.isDirectory(root.resolve(bare.replace('.', '/')))
+                || Files.isRegularFile(root.resolve(bare + ".py"));
+    }
+
+    /**
+     * Extracts the module ZIP's {@code Lib/} tree into its own directory under
+     * {@code {gamedir}/jython-mod/packages/<id>/}. The directory is replaced on
+     * every start so deleted/updated packages do not linger.
+     *
+     * @return the module package directory, or {@code null} when the ZIP has no
+     *         {@code Lib/} content
+     */
+    private Path installEmbeddedPackages(File zipFile, String id) {
+        Path target = modulePackagesRoot.resolve(id);
+        boolean hasPackages = false;
         try (ZipFile zip = new ZipFile(zipFile)) {
-            ZipEntry entry = zip.getEntry("config.json");
-            if (entry == null) return null;
-            try (InputStream in = zip.getInputStream(entry)) {
-                String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-                return new Gson().fromJson(json, ModConfigJson.class);
+            for (ZipEntry entry : zip.stream().toArray(ZipEntry[]::new)) {
+                String name = entry.getName();
+                if (!name.startsWith("Lib/") || entry.isDirectory()) {
+                    continue;
+                }
+                String relative = name.substring(4); // strip "Lib/"
+                if (relative.isEmpty() || relative.contains("../") || relative.startsWith("/")) {
+                    continue;
+                }
+                Path destination = target.resolve(relative).normalize();
+                if (!destination.startsWith(target)) {
+                    continue;
+                }
+                Files.createDirectories(destination.getParent());
+                try (InputStream in = zip.getInputStream(entry)) {
+                    Files.copy(in, destination, StandardCopyOption.REPLACE_EXISTING);
+                }
+                hasPackages = true;
             }
         } catch (Exception e) {
-            ModRuntime.LOGGER.warn("Failed to read config.json from \"{}\": {}", zipFile.getName(), e.toString());
+            ModRuntime.LOGGER.error("Failed to install embedded packages from \"{}\": {}", zipFile.getName(), e.toString());
             return null;
+        }
+
+        if (!hasPackages) {
+            deleteRecursively(target);
+            return null;
+        }
+        ModRuntime.LOGGER.info("Isolated Python packages for module \"{}\" at {}", zipFile.getName(), target);
+        return target;
+    }
+
+    private static String stripZipSuffix(String fileName) {
+        return fileName.toLowerCase(Locale.ROOT).endsWith(".zip")
+                ? fileName.substring(0, fileName.length() - 4)
+                : fileName;
+    }
+
+    private static String uniqueId(String baseName, Set<String> usedIds) {
+        String sanitized = baseName.toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9_.-]", "_")
+                .replaceAll("^[_.-]+|[_.-]+$", "");
+        if (sanitized.isEmpty()) {
+            sanitized = "module";
+        }
+        if (sanitized.length() > 40) {
+            sanitized = sanitized.substring(0, 40);
+        }
+        String candidate = sanitized;
+        int suffix = 2;
+        while (!usedIds.add(candidate)) {
+            candidate = sanitized + "-" + suffix++;
+        }
+        return candidate;
+    }
+
+    private static void deleteRecursively(Path path) {
+        if (path == null || !Files.exists(path)) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(path)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(child -> {
+                try {
+                    Files.deleteIfExists(child);
+                } catch (IOException ignored) {
+                    // Best effort.
+                }
+            });
+        } catch (IOException ignored) {
+            // Best effort.
         }
     }
 

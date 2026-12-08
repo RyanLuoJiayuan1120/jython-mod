@@ -17,7 +17,8 @@ public class GpRunner extends RunnerMain {
     private Value pythonBindings;
     private final Logger logger;
 
-    public GpRunner(String env_type, String Mod, Logger logger, String gameDir, String pythonPackagesPath) {
+    public GpRunner(String env_type, String Mod, Logger logger, String gameDir,
+                    String modulePackagesPath, String sharedPackagesPath) {
         this.logger = logger;
         this.context = Context.newBuilder("python")
                 .allowAllAccess(true)
@@ -36,18 +37,10 @@ public class GpRunner extends RunnerMain {
         syspath.getMember("append").executeVoid("Lib");
         syspath.getMember("append").executeVoid("/assets/jython-mod/jython");
 
-        // 确保第三方包目录存在并加入 Python 路径
-        if (pythonPackagesPath != null && !pythonPackagesPath.isEmpty()) {
-            File packagesDir = new File(pythonPackagesPath);
-            if (!packagesDir.exists()) {
-                if (packagesDir.mkdirs()) {
-                    logger.debug("Created python packages directory: {}", pythonPackagesPath);
-                } else {
-                    logger.warn("Failed to create python packages directory: {}", pythonPackagesPath);
-                }
-            }
-            syspath.getMember("append").executeVoid(pythonPackagesPath);
-        }
+        // Python 包隔离：先加本模块私有的 Lib/ 目录，再加全局共享目录。
+        // 同一模块的依赖不会被其它模块覆盖（sys.path 中靠前的目录优先）。
+        appendPackagesPath(syspath, modulePackagesPath, true);
+        appendPackagesPath(syspath, sharedPackagesPath, false);
 
         this.pythonBindings = context.getBindings("python");
         
@@ -66,6 +59,21 @@ public class GpRunner extends RunnerMain {
         } catch (Throwable t) {
             logger.warn("Could not expose McApi: {}", t.toString());
         }
+    }
+
+    private void appendPackagesPath(Value syspath, String path, boolean create) {
+        if (path == null || path.isEmpty()) {
+            return;
+        }
+        File dir = new File(path);
+        if (!dir.exists()) {
+            if (create && dir.mkdirs()) {
+                logger.debug("Created python packages directory: {}", path);
+            } else if (create) {
+                logger.warn("Failed to create python packages directory: {}", path);
+            }
+        }
+        syspath.getMember("append").executeVoid(path);
     }
 
     public void runScript(InputStream script) {

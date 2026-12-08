@@ -27,6 +27,51 @@ public final class NeoForgePlatformHooks implements PlatformHooks {
     }
 
     @Override
+    public boolean supportsResourcePacks() {
+        return true;
+    }
+
+    @Override
+    public boolean supportsDataPacks() {
+        return true;
+    }
+
+    @Override
+    public void registerGeneratedPacks(java.util.List<net.luojiayuan.jython.mod.builder.GeneratedPack> packs) {
+        // Packs are registered lazily by NeoForgePackFinder on AddPackFindersEvent,
+        // which fires after Loader built them (RegisterEvent phase).
+    }
+
+    @Override
+    public int resourcePackFormatMajor() {
+        return net.minecraft.SharedConstants.getCurrentVersion()
+                .packVersion(net.minecraft.server.packs.PackType.CLIENT_RESOURCES).major();
+    }
+
+    @Override
+    public int resourcePackFormatMinor() {
+        return net.minecraft.SharedConstants.getCurrentVersion()
+                .packVersion(net.minecraft.server.packs.PackType.CLIENT_RESOURCES).minor();
+    }
+
+    @Override
+    public int dataPackFormatMajor() {
+        return net.minecraft.SharedConstants.getCurrentVersion()
+                .packVersion(net.minecraft.server.packs.PackType.SERVER_DATA).major();
+    }
+
+    @Override
+    public int dataPackFormatMinor() {
+        return net.minecraft.SharedConstants.getCurrentVersion()
+                .packVersion(net.minecraft.server.packs.PackType.SERVER_DATA).minor();
+    }
+
+    @Override
+    public boolean isModLoaded(String modId) {
+        return ModList.get().isLoaded(modId);
+    }
+
+    @Override
     public String getModId() {
         return MOD_ID;
     }

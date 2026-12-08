@@ -68,6 +68,45 @@ public interface PlatformHooks {
     }
 
     /**
+     * Pack format numbers for the running Minecraft version. Fabric/NeoForge
+     * read them from {@code SharedConstants}; the defaults below are the
+     * formats of the version this mod targets (1.21.11) and are used by
+     * platforms that cannot see Minecraft classes (Paper).
+     */
+    default int resourcePackFormatMajor() {
+        return 75;
+    }
+
+    default int resourcePackFormatMinor() {
+        return 0;
+    }
+
+    default int dataPackFormatMajor() {
+        return 94;
+    }
+
+    default int dataPackFormatMinor() {
+        return 1;
+    }
+
+    /**
+     * Whether another mod (or plugin on Paper) with the given id is present.
+     * Used to validate Python module manifest dependencies.
+     */
+    default boolean isModLoaded(String modId) {
+        return true;
+    }
+
+    /**
+     * Whether the platform can load generated data packs. Fabric/NeoForge
+     * register them natively; Paper copies them into each world's
+     * {@code datapacks/} folder (applied on the next world load).
+     */
+    default boolean supportsDataPacks() {
+        return supportsResourcePacks();
+    }
+
+    /**
      * Returns the mod id used by the active mod loader for this mod.
      *
      * <p>Fabric and NeoForge use different id rules: Fabric accepts {@code jython-mod}

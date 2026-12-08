@@ -1,75 +1,72 @@
 # 资源包与数据包
 
-模组会从每个 Python 模块 ZIP 中提取资源，按模块生成内置包。**当前只有 Fabric 实现并测试通过**；NeoForge / Paper 的 `PlatformHooks.supportsResourcePacks()` 返回 `false`，暂不生成。
+模组会把每个 Python 模块 ZIP 里的资源/数据提取为**独立的资源包和数据包**，并按平台各自的方式注册。旧版本合并生成的 `JythonModAssets.zip` 等会自动清理。
 
-## 每个模组一个包
+## 平台支持
 
-一个模块 ZIP 可以同时包含资源与数据：
+| 平台 | 资源包 | 数据包 | 生效方式 |
+|---|---|---|---|
+| Fabric | ✅ | ✅ | 注册为内置包（`ALWAYS_ENABLED`），资源包界面隐藏 |
+| NeoForge | ✅ | ✅ | 通过 `AddPackFindersEvent` 注入原版包仓库，required 置顶 |
+| Paper | ❌（无客户端） | ✅ | 复制到每个存档的 `datapacks/`，**下次加载世界生效** |
+
+> NeoForge / Paper 的实现细节见 [设计文档](../design/packs-and-manifest.md)。
+
+## 资源包
+
+从模块 ZIP 中提取以下内容：
+
+**资源文件夹：**
+
+```
+assets
+atlases
+blockstates
+equipment
+font
+items
+lang
+models
+particles
+post_effect
+sounds
+shaders
+texts
+textures
+waypoint_style
+```
+
+**根文件：**
+
+```
+pack.png
+sounds.json
+gpu_warnlist.json
+regional_compliancies.json
+```
+
+生成目录：`{gamedir}/jython-mod/packs/resourcepacks/<模块id>/`，附带自动生成的 `pack.mcmeta`（格式号取自当前 MC 版本）。
+
+## 数据包
+
+在模块 ZIP 中包含 `data/` 文件夹：
 
 ```
 your_mod.zip
-├── assets/
-│   └── your_namespace/
-│       ├── lang/
-│       ├── models/
-│       └── textures/
 └── data/
     └── your_namespace/
-        ├── function/
-        ├── loot_table/
+        ├── functions/
+        ├── loot_tables/
         └── ...
 ```
 
-生成结果：
+生成目录：`{gamedir}/jython-mod/packs/datapacks/<模块id>/`。
 
-```
-<gamedir>/jython-mod/packs/
-├── resourcepacks/
-│   └── your_mod/
-│       ├── pack.mcmeta
-│       └── assets/...
-└── datapacks/
-    └── your_mod/
-        ├── pack.mcmeta
-        └── data/...
-```
+- Fabric / NeoForge：作为 required 内置数据包自动启用。
+- Paper：复制为 `<世界>/datapacks/jython-mod-<模块id>/`（同名旧目录会先清理），**重启服务器后生效**。
 
-- 只有 `assets/`（以及根目录的 `sounds.json`、`gpu_warnlist.json`、`regional_compliancies.json`、`pack.png`）时，只生成资源包。
-- 只有 `data/` 时，只生成数据包。
-- 两者都有时，生成同名的资源包和数据包。
-- 模块文件名会转成小写、安全的 id；`config.json` 的 `name` 用作显示名。
-- 每个包会写入自己的 `pack.mcmeta`，资源包使用当前资源格式（1.21.11 为 75.0），数据包使用当前数据格式（94.1）。
+## 说明
 
-## 默认启用且对用户隐藏
-
-包通过 Fabric 的内置包 API 注册，激活类型为 `ALWAYS_ENABLED`：
-
-- 不依赖 `resourcepacks/` 目录或 `options.txt`，也不复制到存档的 `datapacks/`。
-- 资源包在客户端启动时直接参与 `ResourceManager` 重载；数据包在服务端/存档中自动加入已启用列表。
-- 客户端 `PackSelectionModel` 的混入会过滤掉 `jython-mod:` 前缀的条目，因此在“资源包”和“数据包”选择界面中看不到它们。
-- 由于是 required 包，即使用户打开选择界面并点击“完成”，它们仍保持启用。
-
-验证日志（客户端）：
-
-```
-Reloading ResourceManager: vanilla, ..., jython-mod, jython-mod:packdemo2, jython-mod:packdemo
-```
-
-验证日志（服务端）：
-
-```
-Found new data pack jython-mod:packdemo, loading it automatically
-```
-
-## 旧版合并包清理
-
-启动时会删除旧版生成的：
-
-- `<gamedir>/resourcepacks/JythonModAssets.zip`
-- 各存档 `datapacks/JythonModData.zip`
-- `jython_mod_temp_res/`、`jython_mod_temp_data/`
-- `options.txt` 中对应的 `file/JythonModAssets.zip` 条目
-
-## 相关文档
-
-- 平台差异：[platforms](../platforms/)
+- 每个包都有独立 `pack.mcmeta`，描述取模块清单的 `name`。
+- 资源包/数据包的命名空间必须是小写合法 id（`[a-z0-9_.-]`），否则该部分会被跳过。
+- 关闭配置项 `enabled` 或删除模块 ZIP 后，对应包会在下次启动时清理。

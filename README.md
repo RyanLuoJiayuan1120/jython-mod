@@ -53,6 +53,7 @@ def main():
 - **使用指南**
   - [配置](docs/usage/config.md) — 配置文件与字段说明
   - [模块结构](docs/usage/module.md) — ZIP 结构、入口约定、可用变量
+  - [模组清单](docs/usage/mod-manifest.md) — config.json：名称/版本/介绍/链接/依赖
   - [辅助库 API](docs/usage/libs.md) — item / block / MinecraftClasses / BytecodeHelper
   - [对外 API](docs/usage/api.md) — 其它 Java 模组向 Python 暴露 API（JythonModApi / jython_api）
 - [内置 MC API](docs/usage/mc.md) — McApi / CallbackAdapter / McReflect.invoke，无需 bridge 模组

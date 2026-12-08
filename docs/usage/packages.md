@@ -1,32 +1,47 @@
 # 第三方 Python 包
 
-每个 Python 模组可以通过 `config.json` 声明依赖，并将包文件内置到 ZIP 的 `Lib/` 目录中。游戏加载模组时会自动把 `Lib/` 解压到 `{gamedir}/graalpy/Lib` 并加入 Python 搜索路径。
+模块 ZIP 的 `Lib/` 目录用于内置纯 Python 依赖。加载时每个模块的 `Lib/` 会被解压到**独立目录**，不同模块之间的包互不干扰。
+
+## 包隔离
+
+```
+{gamedir}/jython-mod/packages/<模块id>/
+    requests/
+    termcolor.py
+```
+
+- 模块 id 由清单 `name`（或 ZIP 文件名）生成，只保留 `a-z0-9_.-`，重名自动加后缀。
+- 每次启动都会**重建**该目录，升级/删包后不会残留旧版本。
+- 加载该模块时，只有它自己的目录（以及可选的共享目录）会加入 Python `sys.path`，因此两个模块可以各自固定不同版本的同一个包。
+- 需要共享的公共包仍可放到 `pythonPackagesPath`（默认 `{gamedir}/graalpy/Lib`），但**模块私有目录优先**。
 
 ## 模组 ZIP 结构
 
 ```
 your_mod.zip
-├── config.json          # 模组配置文件
+├── config.json          # 模组清单（可选，见 mod-manifest.md）
 ├── main.py              # 公共环境入口
 ├── client.py            # 客户端入口（可选）
 ├── server.py            # 服务端入口（可选）
-└── Lib/                 # 第三方纯 Python 包
+└── Lib/                 # 第三方纯 Python 包（可选）
     ├── requests/
     └── termcolor.py
 ```
 
-## config.json 格式
+## 声明依赖
+
+在 `config.json` 中声明（用于日志与缺失检查）：
 
 ```json
 {
   "name": "My Mod",
-  "version": "1.0.0",
-  "dependencies": ["requests", "termcolor"]
+  "dependencies": {
+    "python": ["requests", "termcolor>=2.0"]
+  }
 }
 ```
 
-- `name` / `version`：模组名称与版本，仅用于日志展示。
-- `dependencies`：已内置在 `Lib/` 中的第三方包名列表，用于日志校验。
+启动时会在模块隔离目录（回退共享目录）中检查包是否存在；缺失只警告，不阻止加载。完整字段见 [模组清单](mod-manifest.md)。
 
 ## 打包第三方包
 
@@ -40,7 +55,7 @@ pip install --target ./Lib requests termcolor
 
 ## 配置项
 
-可在配置文件中修改第三方包部署目录（默认 `{gamedir}/graalpy/Lib`）：
+可在配置文件中修改共享包目录（默认 `{gamedir}/graalpy/Lib`）：
 
 ```json
 {
@@ -54,4 +69,4 @@ pip install --target ./Lib requests termcolor
 
 - 目前仅支持随模组 ZIP 内置包，不支持运行时从 PyPI 下载。
 - 含 C 扩展的包需要为 GraalPy 重新编译，不建议通过此机制分发。
-- 多个模组携带同一依赖的不同版本时，以先加载的版本为准。
+- 两个模块携带同一包的不同版本时会各自使用自己的副本（隔离后不再“先加载的赢”）。
