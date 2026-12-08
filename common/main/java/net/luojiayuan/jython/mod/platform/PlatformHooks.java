@@ -90,6 +90,20 @@ public interface PlatformHooks {
     }
 
     /**
+     * Runs the task on the platform main (game) thread. Implementations should
+     * queue the task when called from another thread; the default runs inline,
+     * which is only correct for tests or single-threaded platforms.
+     */
+    default void executeOnMainThread(Runnable task) {
+        task.run();
+    }
+
+    /** Whether the calling thread is the platform main (game) thread. */
+    default boolean isOnMainThread() {
+        return true;
+    }
+
+    /**
      * Whether another mod (or plugin on Paper) with the given id is present.
      * Used to validate Python module manifest dependencies.
      */
@@ -143,6 +157,10 @@ public interface PlatformHooks {
         }
 
         static volatile PlatformHooks INSTANCE;
+    }
+
+    static boolean isInitialized() {
+        return Holder.INSTANCE != null;
     }
 
     static void set(PlatformHooks hooks) {

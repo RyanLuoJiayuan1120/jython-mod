@@ -148,7 +148,8 @@ public class Loader {
                         ModRuntime.LOGGER,
                         gameDir,
                         entry.packagesDir == null ? null : entry.packagesDir.toString(),
-                        pythonPackagesPath);
+                        pythonPackagesPath,
+                        entry.id);
                 ACTIVE_RUNNERS.add(runner);
 
                 // Load the Python-side object proxy before the import hooks so

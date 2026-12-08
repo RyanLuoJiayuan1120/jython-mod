@@ -22,7 +22,8 @@
   "showPythonOutput": true,
   "pythonPath": "",
   "modsPaths": "{gamedir}/jymods",
-  "pythonPackagesPath": "{gamedir}/graalpy/Lib"
+  "pythonPackagesPath": "{gamedir}/graalpy/Lib",
+  "schedulerWorkers": 4
 }
 ```
 
@@ -35,6 +36,7 @@
 | `pythonPath` | 附加 Python 系统路径（逗号分隔） | `""` |
 | `modsPaths` | 模块搜索路径，支持 `;` 分隔多个路径 | `{gamedir}/jymods` |
 | `pythonPackagesPath` | 第三方 Python 包部署目录 | `{gamedir}/graalpy/Lib` |
+| `schedulerWorkers` | Java 线程调度库的 worker 线程数（1–32） | `4` |
 
 > `{gamedir}` 占位符会替换为当前平台的游戏/服务器根目录。
 >

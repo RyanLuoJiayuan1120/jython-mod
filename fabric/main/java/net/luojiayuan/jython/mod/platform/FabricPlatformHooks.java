@@ -6,8 +6,11 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
 import net.fabricmc.fabric.api.resource.v1.pack.PackActivationType;
 import net.fabricmc.fabric.impl.resource.ResourceLoaderImpl;
 import net.fabricmc.loader.api.FabricLoader;
@@ -22,6 +25,13 @@ public final class FabricPlatformHooks implements PlatformHooks {
     private static final Logger LOGGER = LoggerFactory.getLogger("jython-mod");
     private static final Set<String> REGISTERED_PACK_IDS = ConcurrentHashMap.newKeySet();
     private static final String PACK_ROOT = "jython-mod/packs";
+
+    /** Main-thread executors captured from the client / dedicated server lifecycle. */
+    private final Queue<Runnable> pendingMainThreadTasks = new ConcurrentLinkedQueue<>();
+    private volatile Executor serverExecutor;
+    private volatile Thread serverThread;
+    private volatile Executor clientExecutor;
+    private volatile Thread clientThread;
 
     @Override
     public Path getGameDir() {
@@ -120,6 +130,67 @@ public final class FabricPlatformHooks implements PlatformHooks {
     @Override
     public boolean isModLoaded(String modId) {
         return FabricLoader.getInstance().isModLoaded(modId);
+    }
+
+    /** Captures the dedicated/integrated server thread (called on server start). */
+    public void installServerThread(Executor executor) {
+        this.serverExecutor = executor;
+        this.serverThread = Thread.currentThread();
+        drainPendingMainThreadTasks();
+    }
+
+    /** Captures the client (render) thread (called on client start). */
+    public void installClientThread(Executor executor) {
+        this.clientExecutor = executor;
+        this.clientThread = Thread.currentThread();
+        drainPendingMainThreadTasks();
+    }
+
+    private Executor activeExecutor() {
+        return serverExecutor != null ? serverExecutor : clientExecutor;
+    }
+
+    private Thread activeThread() {
+        return serverThread != null ? serverThread : clientThread;
+    }
+
+    private void drainPendingMainThreadTasks() {
+        Executor executor = activeExecutor();
+        if (executor == null) {
+            return;
+        }
+        Runnable task;
+        while ((task = pendingMainThreadTasks.poll()) != null) {
+            try {
+                executor.execute(task);
+            } catch (Throwable t) {
+                LOGGER.error("Failed to dispatch a pending main-thread task: {}", t.toString());
+            }
+        }
+    }
+
+    @Override
+    public void executeOnMainThread(Runnable task) {
+        if (task == null) {
+            return;
+        }
+        if (Thread.currentThread() == activeThread()) {
+            task.run();
+            return;
+        }
+        Executor executor = activeExecutor();
+        if (executor != null) {
+            executor.execute(task);
+        } else {
+            // Not captured yet (very early startup): queue until the first
+            // server/client lifecycle event installs the executor.
+            pendingMainThreadTasks.add(task);
+        }
+    }
+
+    @Override
+    public boolean isOnMainThread() {
+        return Thread.currentThread() == activeThread();
     }
 
     @Override

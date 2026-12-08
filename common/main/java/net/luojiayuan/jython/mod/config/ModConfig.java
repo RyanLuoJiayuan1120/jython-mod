@@ -46,4 +46,9 @@ public class ModConfig implements ConfigData {
 	// 第三方 Python 包本地部署目录
 	@ConfigEntry.Gui.RequiresRestart
 	public String pythonPackagesPath = "{gamedir}/graalpy/Lib";
+
+	// Java 线程调度库的 worker 线程数（scheduler.runAsync 使用）
+	@ConfigEntry.Gui.RequiresRestart
+	@ConfigEntry.BoundedDiscrete(min = 1, max = 32)
+	public int schedulerWorkers = 4;
 }

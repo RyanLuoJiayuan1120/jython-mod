@@ -60,6 +60,7 @@ def main():
   - [Maven 依赖仓库](docs/usage/maven.md) — 通过 Cloudflare Pages 发布 jython-mod-api 供模组依赖
   - [资源包与数据包](docs/usage/resources.md)
   - [第三方 Python 包](docs/usage/packages.md)
+  - [线程与调度](docs/usage/threading.md) — Java 线程库 `scheduler`（异步/主线程/tick）
 - **平台**
   - [Fabric](docs/platforms/fabric.md)
   - [NeoForge](docs/platforms/neoforge.md)

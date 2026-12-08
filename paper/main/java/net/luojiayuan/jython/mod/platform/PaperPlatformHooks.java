@@ -147,6 +147,23 @@ public final class PaperPlatformHooks implements PlatformHooks {
     }
 
     @Override
+    public void executeOnMainThread(Runnable task) {
+        if (task == null) {
+            return;
+        }
+        if (plugin.getServer().isPrimaryThread()) {
+            task.run();
+        } else {
+            plugin.getServer().getScheduler().runTask(plugin, task);
+        }
+    }
+
+    @Override
+    public boolean isOnMainThread() {
+        return plugin.getServer().isPrimaryThread();
+    }
+
+    @Override
     public InputStream findModResource(String modId, String path) {
         InputStream in = plugin.getClass().getClassLoader().getResourceAsStream(path);
         if (in != null) {

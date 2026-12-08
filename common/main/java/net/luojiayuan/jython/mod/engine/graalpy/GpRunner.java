@@ -18,7 +18,7 @@ public class GpRunner extends RunnerMain {
     private final Logger logger;
 
     public GpRunner(String env_type, String Mod, Logger logger, String gameDir,
-                    String modulePackagesPath, String sharedPackagesPath) {
+                    String modulePackagesPath, String sharedPackagesPath, String moduleId) {
         this.logger = logger;
         this.context = Context.newBuilder("python")
                 .allowAllAccess(true)
@@ -48,6 +48,9 @@ public class GpRunner extends RunnerMain {
         pythonBindings.putMember("ENV_TYPE", env_type);
         pythonBindings.putMember("GAME_DIR", gameDir);
         pythonBindings.putMember("Script", Mod);
+        // Java-side scheduler (no Python threading): background/main-thread/tick tasks.
+        pythonBindings.putMember("scheduler",
+                net.luojiayuan.jython.mod.threading.ThreadScheduler.forModule(moduleId, logger));
         // 对外 API 注册表（只读活视图）：Java 模组注册 -> Python 脚本读取。
         // 脚本侧经 zipimporter 包装为 ApiView / jython_api 导入钩子。
         pythonBindings.putMember("API", JythonModApi.readOnlyView());
