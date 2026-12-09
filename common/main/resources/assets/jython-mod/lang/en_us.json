@@ -1,3 +1,4 @@
 {
-  "jython-mod.hello": "Hello Fabric World!"
+  "jython-mod.hello": "Hello Fabric World!",
+  "key.jython-mod.open_config": "Open Jython Mod Config"
 }

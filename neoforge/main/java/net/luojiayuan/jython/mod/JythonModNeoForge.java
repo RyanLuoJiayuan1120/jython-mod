@@ -52,10 +52,28 @@ public class JythonModNeoForge {
 		NeoForge.EVENT_BUS.addListener(this::onServerStopping);
 		NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> ThreadScheduler.tickAll());
 		if (FMLEnvironment.getDist().isClient()) {
+			// The config screen hook lives in the client-only source set, so it is
+			// resolved reflectively and never loaded on a dedicated server.
+			Class<?> configScreenHook = null;
+			try {
+				configScreenHook = Class.forName("net.luojiayuan.jython.mod.client.NeoForgeConfigScreen");
+				configScreenHook.getMethod("register").invoke(null);
+			} catch (Throwable t) {
+				LOGGER.warn("Cloth Config GUI hook unavailable: {}", t.toString());
+			}
+			final Class<?> hook = configScreenHook;
 			try {
 				NeoForge.EVENT_BUS.addListener(
-						(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) ->
-								ThreadScheduler.tickAll());
+						(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) -> {
+							ThreadScheduler.tickAll();
+							if (hook != null) {
+								try {
+									hook.getMethod("tickAutoOpen").invoke(null);
+								} catch (Throwable ignored) {
+									// Auto-open is a test-only hook; ignore failures.
+								}
+							}
+						});
 			} catch (Throwable t) {
 				LOGGER.warn("Client tick scheduler hook unavailable: {}", t.toString());
 			}

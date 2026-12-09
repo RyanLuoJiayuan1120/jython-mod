@@ -115,6 +115,16 @@ loom {
 sourceSets.client.java.srcDirs = ['common/client/java', 'fabric/client/java']
 sourceSets.client.resources.srcDirs = ['common/client/resources', 'fabric/client/resources']
 
+// NeoForge client-only source set (config screen). Defined after Loom's
+// splitEnvironmentSourceSets() so the Fabric "client" source set exists.
+sourceSets {
+	neoforgeClient {
+		java.srcDirs = ['neoforge/client/java']
+		compileClasspath += sourceSets.client.compileClasspath
+		compileClasspath += sourceSets.main.output
+	}
+}
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -165,6 +175,10 @@ dependencies {
 	neoforgeCompileOnly "net.neoforged.fancymodloader:loader:${project.fml_loader_version}"
 	// Cloth Config - Configuration library (NeoForge)
 	neoforgeCompileOnly "me.shedaniel.cloth:cloth-config-neoforge:21.11.152"
+	// NeoForge client-only sources (config screen): same APIs, client classpath.
+	neoforgeClientCompileOnly "net.neoforged:neoforge:${project.neoforge_version}:universal"
+	neoforgeClientCompileOnly "net.neoforged.fancymodloader:loader:${project.fml_loader_version}"
+	neoforgeClientCompileOnly "me.shedaniel.cloth:cloth-config-neoforge:21.11.152"
 
 	// Paper skeleton (compile-only API)
 	paperCompileOnly "io.papermc.paper:paper-api:${project.paper_api_version}"
@@ -294,6 +308,7 @@ tasks.register('neoforgeJar', ShadowJar) {
 	archiveVersion = project.version
 
 	from(sourceSets.neoforge.output)
+	from(sourceSets.neoforgeClient.output)
 	configurations = [project.configurations.neoforgeRuntime]
 
 	mergeServiceFiles()

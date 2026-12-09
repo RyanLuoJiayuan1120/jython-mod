@@ -12,6 +12,18 @@
 - Paper 端无 Cloth Config，由插件用 Gson 直接读取同名字段；文件缺失时使用默认值，修改后需重启服务器生效。
 - 三端字段名与默认值完全一致，可跨平台复用同一份配置。
 
+## 打开配置界面（Cloth Config GUI）
+
+配置界面由 Cloth Config 的 AutoConfig **自动生成**，不需要手写界面：
+
+| 平台 | 打开方式 |
+|---|---|
+| Fabric | 游戏内按 `J`（`key.jython-mod.open_config`，可在「按键设置 → 杂项」里改键） |
+| NeoForge | 「模组」列表里本模组的 **Config** 按钮（注册的是 `IConfigScreenFactory`） |
+| Paper | 无 GUI，直接编辑 `{gamedir}/config/jython-mod.json` |
+
+> 界面里的字段与下面的字段表一一对应（`@Config` / `@ConfigEntry` 注解驱动生成）。
+
 ## 字段说明
 
 ```json
