@@ -146,6 +146,34 @@ except ImportError as e:
     pass
 ```
 
+### Python 模块之间互调
+
+注册表同样可用于 Python 模块互相导出 / 调用函数与类：
+
+```python
+# 模块 A
+from net.luojiayuan.jython.mod.api import JythonModApi
+
+def add(a, b):
+    return a + b
+
+JythonModApi.register("modA", "add", add)
+
+# 模块 B
+from net.luojiayuan.jython.mod.api import JythonModApi
+
+add = JythonModApi.get("modA", "add")
+add(1, 2)      # 3
+```
+
+约束（GraalPy 跨 Context 实测）：
+
+- 只支持**位置参数**（关键字参数会 `TypeError`；默认参数可用）；
+- 被调函数在**定义方 Context** 中执行，调用方会阻塞等待；
+- **禁止双向同步互调**（A 调 B 的同时 B 调 A 会死锁），需要互调请改异步事件；
+- 跨 Context 异常会包装为 `ForeignException`（消息含原类型），建议用返回值表达错误；
+- 对象随定义方 Context 关闭而失效（关服/重载前清理注册项）。
+
 ## 三、示例
 
 - Java 侧完整示例模组：`examples/api-demo-mod/`（Fabric/NeoForge/Paper 三平台

@@ -25,6 +25,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * JythonModApi.register("mymod", "trade", new TradeApi());
  * }</pre>
  *
+ * <p>Python 模块之间也可以用同一注册表互相导出/调用函数与类（跨 Context）：
+ * 只支持位置参数；被调函数在定义方 Context 中执行；双向同步互调会死锁
+ * （A 调 B 的同时 B 调 A），应保持单向或改为异步；跨 Context 异常会包装为
+ * {@code ForeignException}，建议用返回值表达错误；对象随定义方 Context 关闭而失效。
+ *
  * <p>Python 侧用法见 {@code docs/usage/api.md}：
  * <ul>
  *   <li>全局 {@code API["mymod"]["TradeApi"]} 直取；</li>
