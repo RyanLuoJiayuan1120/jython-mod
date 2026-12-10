@@ -35,7 +35,7 @@ B+ 的目标：
 | 6 | 缓存 | 两级 `ConcurrentHashMap`：类级（`Class.forName`、继承链、反向映射）+ 成员级（`runtimeClass + namedName + 参数签名归一化 → Method/Field`） |
 | 7 | Paper 处置 | `PaperPlatformHooks.createMcApi()` 返回 `null`，不注入 `McApi` 全局 |
 | 8 | 测试 | JUnit（`src/test`，加载 `mc_proxy.py`，fixture 类 + 可注入的 MC 前缀判定）+ 三端真机冒烟 |
-| 9 | `CallbackAdapter` 归属 | 保持不动（`common/.../mc/CallbackAdapter.java`） |
+| 9 | `CallbackAdapter` 归属 | 保持不动（`common/.../mc/CallbackAdapter.java`）；后续已并入 `mapping/CallbackAdapter.java` |
 | 10 | 版本与发布 | `v1.2.2-pre`（`mod_version` 与 `neoforge_mod_version`）；tag 触发 CI，`-pre` 自动 prerelease |
 
 ## 3. 文件清单

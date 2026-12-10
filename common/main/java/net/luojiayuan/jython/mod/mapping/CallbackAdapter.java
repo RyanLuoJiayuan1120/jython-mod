@@ -1,4 +1,4 @@
-package net.luojiayuan.jython.mod.mc;
+package net.luojiayuan.jython.mod.mapping;
 
 import org.graalvm.polyglot.Value;
 

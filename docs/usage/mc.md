@@ -29,7 +29,7 @@ def main():
         LOGGER.info("online={}", McApi.onlinePlayers(server))
 
     from net.fabricmc.fabric.api.event.lifecycle.v1 import ServerLifecycleEvents
-    from net.luojiayuan.jython.mod.mc import CallbackAdapter
+    from net.luojiayuan.jython.mod.mapping import CallbackAdapter
     ServerStarted = java.type("net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents$ServerStarted")
     ServerLifecycleEvents.SERVER_STARTED.register(
         CallbackAdapter.adapt(on_start, ServerStarted))
@@ -89,7 +89,7 @@ size = inv.getContainerSize()
 
 ```python
 import java
-from net.luojiayuan.jython.mod.mc import CallbackAdapter
+from net.luojiayuan.jython.mod.mapping import CallbackAdapter
 
 Command = java.type("com.mojang.brigadier.Command")
 
