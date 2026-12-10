@@ -167,8 +167,8 @@ dependencies {
 	include "org.graalvm.shadowed:icu4j:25.1.3"
 	include "org.graalvm.shadowed:json:25.1.3"
 	include "org.graalvm.shadowed:xz:25.1.3"
-	// Mod Menu - For in-game mod configuration UI
-	// modImplementation "com.terraformersmc:modmenu:17.0.0-beta.2"
+	// Mod Menu - optional: adds the "Config" button in the mods list (compile only).
+	modCompileOnly "com.terraformersmc:modmenu:17.0.1"
 
 	// NeoForge skeleton (compile-only, universal jar)
 	neoforgeCompileOnly "net.neoforged:neoforge:${project.neoforge_version}:universal"

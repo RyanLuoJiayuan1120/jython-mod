@@ -18,7 +18,7 @@
 
 | 平台 | 打开方式 |
 |---|---|
-| Fabric | 游戏内按 `J`（`key.jython-mod.open_config`，可在「按键设置 → 杂项」里改键） |
+| Fabric | 游戏内按 `J`（`key.jython-mod.open_config`，可在「按键设置 → 杂项」里改键）；安装 **Mod Menu** 后也可在模组列表里点 **Config** |
 | NeoForge | 「模组」列表里本模组的 **Config** 按钮（注册的是 `IConfigScreenFactory`） |
 | Paper | 无 GUI，直接编辑 `{gamedir}/config/jython-mod.json` |
 
