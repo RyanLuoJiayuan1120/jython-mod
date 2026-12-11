@@ -44,33 +44,55 @@ jobs:
       - name: 构建并发布 API jar 到本地 maven 目录
         run: ./gradlew publishMavenApiPublicationToGithubPagesRepository
 
-      - name: 合并线上已有版本（保留旧版本）
+      - name: 合并历史版本（从 GitHub Releases 拉取 API jar）
         run: |
-          python3 - <<'PY'
-          import os, urllib.request, xml.etree.ElementTree as ET
-          base = 'https://jython-mod-maven.pages.dev/net/luojiayuan/jython/mod/jython-mod-api'
-          out = 'build/maven-repo/net/luojiayuan/jython/mod/jython-mod-api'
-          os.makedirs(out, exist_ok=True)
-          try:
-              meta = urllib.request.urlopen(base + '/maven-metadata.xml', timeout=15).read()
-          except Exception as e:
-              print('no remote metadata, skip merge:', e)
-              raise SystemExit(0)
-          versions = [v.text for v in ET.fromstring(meta).findall('.//version') if v.text]
-          for v in versions:
-              d = os.path.join(out, v)
-              if os.path.isdir(d) and os.listdir(d):
+          CURRENT_VERSION=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2-)
+          CURRENT_VERSION="$CURRENT_VERSION" python3 - <<'PY'
+          import os, subprocess, urllib.request, hashlib
+          base = 'build/maven-repo/net/luojiayuan/jython/mod/jython-mod-api'
+          repo = 'https://github.com/RyanLuoJiayuan1120/jython-mod'
+          cur = os.environ.get('CURRENT_VERSION', '')
+          out = subprocess.run(['git', 'ls-remote', '--tags', 'origin'],
+                               capture_output=True, text=True).stdout
+          tags = sorted({line.split('refs/tags/')[1].replace('^{}', '')
+                         for line in out.splitlines() if 'refs/tags/' in line})
+          for v in tags:
+              if v == cur:
+                  continue
+              d = os.path.join(base, v)
+              jar = os.path.join(d, f'jython-mod-api-{v}.jar')
+              if os.path.isfile(jar):
+                  continue
+              url = f'{repo}/releases/download/{v}/jython-mod-api-{v}.jar'
+              try:
+                  data = urllib.request.urlopen(url, timeout=30).read()
+              except Exception as e:
+                  print('skip', v, e)
                   continue
               os.makedirs(d, exist_ok=True)
+              open(jar, 'wb').write(data)
+              pom = (
+                  '<?xml version="1.0" encoding="UTF-8"?>\n'
+                  '<project xmlns="http://maven.apache.org/POM/4.0.0"'
+                  ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+                  ' xsi:schemaLocation="http://maven.apache.org/POM/4.0.0'
+                  ' https://maven.apache.org/xsd/maven-4.0.0.xsd">\n'
+                  '  <modelVersion>4.0.0</modelVersion>\n'
+                  '  <groupId>net.luojiayuan.jython.mod</groupId>\n'
+                  '  <artifactId>jython-mod-api</artifactId>\n'
+                  '  <version>%s</version>\n'
+                  '  <packaging>jar</packaging>\n'
+                  '  <name>jython-mod-api</name>\n'
+                  '</project>\n' % v
+              )
+              open(os.path.join(d, f'jython-mod-api-{v}.pom'), 'w').write(pom)
               for ext in ('jar', 'pom'):
-                  for suffix in ('', '.md5', '.sha1', '.sha256', '.sha512'):
-                      url = f'{base}/{v}/jython-mod-api-{v}.{ext}{suffix}'
-                      try:
-                          data = urllib.request.urlopen(url, timeout=15).read()
-                          open(os.path.join(d, f'jython-mod-api-{v}.{ext}{suffix}'), 'wb').write(data)
-                      except Exception:
-                          pass
-          print('merged remote versions:', versions)
+                  p = os.path.join(d, f'jython-mod-api-{v}.{ext}')
+                  b = open(p, 'rb').read()
+                  for name, fn in [('md5', hashlib.md5), ('sha1', hashlib.sha1),
+                                   ('sha256', hashlib.sha256), ('sha512', hashlib.sha512)]:
+                      open(p + '.' + name, 'w').write(fn(b).hexdigest())
+              print('merged', v)
           PY
 
       - name: 重建 maven-metadata.xml（列出所有已发布版本）
