@@ -48,7 +48,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, urllib.request, xml.etree.ElementTree as ET
-          base = 'https://maven.luojiayuan.de5.net/net/luojiayuan/jython/mod/jython-mod-api'
+          base = 'https://jython-mod-maven.pages.dev/net/luojiayuan/jython/mod/jython-mod-api'
           out = 'build/maven-repo/net/luojiayuan/jython/mod/jython-mod-api'
           os.makedirs(out, exist_ok=True)
           try:
