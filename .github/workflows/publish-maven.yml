@@ -44,6 +44,61 @@ jobs:
       - name: 构建并发布 API jar 到本地 maven 目录
         run: ./gradlew publishMavenApiPublicationToGithubPagesRepository
 
+      - name: 合并线上已有版本（保留旧版本）
+        run: |
+          python3 - <<'PY'
+          import os, urllib.request, xml.etree.ElementTree as ET
+          base = 'https://maven.luojiayuan.de5.net/net/luojiayuan/jython/mod/jython-mod-api'
+          out = 'build/maven-repo/net/luojiayuan/jython/mod/jython-mod-api'
+          os.makedirs(out, exist_ok=True)
+          try:
+              meta = urllib.request.urlopen(base + '/maven-metadata.xml', timeout=15).read()
+          except Exception as e:
+              print('no remote metadata, skip merge:', e)
+              raise SystemExit(0)
+          versions = [v.text for v in ET.fromstring(meta).findall('.//version') if v.text]
+          for v in versions:
+              d = os.path.join(out, v)
+              if os.path.isdir(d) and os.listdir(d):
+                  continue
+              os.makedirs(d, exist_ok=True)
+              for ext in ('jar', 'pom'):
+                  for suffix in ('', '.md5', '.sha1', '.sha256', '.sha512'):
+                      url = f'{base}/{v}/jython-mod-api-{v}.{ext}{suffix}'
+                      try:
+                          data = urllib.request.urlopen(url, timeout=15).read()
+                          open(os.path.join(d, f'jython-mod-api-{v}.{ext}{suffix}'), 'wb').write(data)
+                      except Exception:
+                          pass
+          print('merged remote versions:', versions)
+          PY
+
+      - name: 重建 maven-metadata.xml（列出所有已发布版本）
+        run: |
+          VERSION=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2-)
+          VERSION="$VERSION" python3 - <<'PY'
+          import os, hashlib, re
+          base = 'build/maven-repo/net/luojiayuan/jython/mod/jython-mod-api'
+          versions = [d for d in os.listdir(base) if os.path.isdir(os.path.join(base, d)) and re.match(r'v\d', d)]
+          def key(v):
+              nums = re.findall(r'\d+', v)
+              return [int(n) for n in nums[:3]]
+          versions.sort(key=key)
+          latest = os.environ.get('VERSION') or (versions[-1] if versions else '')
+          if latest and latest not in versions:
+              versions.append(latest)
+          xml = '<?xml version="1.0" encoding="UTF-8"?>\n<metadata>\n  <groupId>net.luojiayuan.jython.mod</groupId>\n  <artifactId>jython-mod-api</artifactId>\n  <versioning>\n    <latest>%s</latest>\n    <release>%s</release>\n    <versions>\n' % (latest, latest)
+          for v in versions:
+              xml += '      <version>%s</version>\n' % v
+          xml += '    </versions>\n    <lastUpdated>20261211134700</lastUpdated>\n  </versioning>\n</metadata>\n'
+          p = os.path.join(base, 'maven-metadata.xml')
+          open(p, 'w').write(xml)
+          data = xml.encode()
+          for name, fn in [('md5', hashlib.md5), ('sha1', hashlib.sha1), ('sha256', hashlib.sha256), ('sha512', hashlib.sha512)]:
+              open(p + '.' + name, 'w').write(fn(data).hexdigest())
+          print('metadata versions:', versions, 'latest:', latest)
+          PY
+
       - name: 安装 wrangler
         run: npx wrangler --version
 
