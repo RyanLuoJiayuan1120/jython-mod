@@ -382,6 +382,7 @@ tasks.register('demoJars') {
 tasks.named('assemble') {
 	dependsOn tasks.named('demoJars')
 	dependsOn tasks.named('apiJar')
+	dependsOn tasks.named('runtimeApiJar')
 }
 
 // configure the maven publication
@@ -406,6 +407,24 @@ tasks.register('apiJar', Jar) {
 	manifest {
 		attributes(
 			'Implementation-Title': 'jython-mod-api',
+			'Implementation-Version': project.mod_version
+		)
+	}
+}
+
+// Runtime API jar：只包含 runtime 门面包（PythonHost/PythonRuntime），
+// 供其它模组 compileOnly 依赖；运行期实现由已安装的 jython-mod 提供。
+tasks.register('runtimeApiJar', Jar) {
+	group = 'build'
+	description = 'Builds the runtime API jar (net.luojiayuan.jython.mod.runtime, no bundled GraalPy).'
+	archiveBaseName = 'jython-mod-runtime-api'
+	archiveVersion = project.mod_version
+	from(sourceSets.main.output) {
+		include 'net/luojiayuan/jython/mod/runtime/**'
+	}
+	manifest {
+		attributes(
+			'Implementation-Title': 'jython-mod-runtime-api',
 			'Implementation-Version': project.mod_version
 		)
 	}
@@ -442,6 +461,8 @@ publishing {
 
 	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
 	repositories {
+		// 本地 Maven（开发期供扩展模组消费 runtime-api 构件）。
+		mavenLocal()
 		// Add repositories to publish to here.
 		// Notice: This block does NOT have the same function as the block in the top level.
 		// The repositories here will be used for publishing your artifact, not for
@@ -453,6 +474,30 @@ publishing {
 		maven {
 			name = 'githubPages'
 			url = layout.buildDirectory.dir('maven-repo')
+		}
+	}
+}
+
+// Runtime-only 构件：只包含 runtime 包（纯 JDK 签名，不含 Minecraft/GraalPy），
+// 供扩展模组编译期依赖；GraalPy 实现由已安装的 jython-mod 提供。
+publishing {
+	publications {
+		create("mavenRuntimeApi", MavenPublication) {
+			groupId = project.maven_group
+			artifactId = 'jython-mod-runtime-api'
+			version = project.mod_version
+			artifact tasks.named('runtimeApiJar')
+			pom {
+				name = 'jython-mod-runtime-api'
+				description = 'Jython Mod GraalPy runtime API - create Python hosts from other mods'
+				url = 'https://github.com/RyanLuoJiayuan1120/jython-mod'
+				licenses {
+					license {
+						name = 'MIT'
+						url = 'https://opensource.org/licenses/MIT'
+					}
+				}
+			}
 		}
 	}
 }

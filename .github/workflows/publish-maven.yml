@@ -42,7 +42,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: 构建并发布 API jar 到本地 maven 目录
-        run: ./gradlew publishMavenApiPublicationToGithubPagesRepository
+        run: ./gradlew publishMavenApiPublicationToGithubPagesRepository publishMavenRuntimeApiPublicationToGithubPagesRepository
 
       - name: 合并历史版本（从 GitHub Releases 拉取 API jar）
         run: |
